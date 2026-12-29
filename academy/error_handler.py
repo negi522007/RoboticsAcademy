@@ -19,6 +19,7 @@ from .exceptions import (
 from .file_access import FAL_RA
 import os
 from django.conf import settings
+from django.core.exceptions import RequestDataTooBig
 from copy import copy
 
 CUSTOM_EXCEPTIONS = (
@@ -49,6 +50,15 @@ def error_wrapper(type: str, param: list[str | tuple] = []):
                 fal = copy(local_fal)
                 check_parameters(request.data if type == "POST" else request.GET, param)
                 return func(fal, request)
+            except RequestDataTooBig as e:
+                logger.warning("Request too large: %s", e)
+                return Response(
+                    {
+                        "message": "File too large: the maximum upload size is "
+                        f"{settings.ACADEMY_MAX_UPLOAD_MB:g} MB."
+                    },
+                    status=413,
+                )
             except CUSTOM_EXCEPTIONS as e:
                 logger.warning("API error: %s", e)
                 return Response({"message": str(e)}, status=e.error_code)

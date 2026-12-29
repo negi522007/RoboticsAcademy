@@ -151,6 +151,14 @@ STATICFILES_DIRS = (
     os.path.join(BASE_DIR, "react_frontend/static"),  # React frontend statics
 )
 
+# Uploads (e.g. ONNX models for Visual Object Detection) are sent base64-encoded in a JSON
+# body, which is about 4/3 of the file size. Django's default limit (2.5 MB) rejected most
+# models (issue #4220), so allow files up to ACADEMY_MAX_UPLOAD_MB plus 1 MB for the JSON.
+ACADEMY_MAX_UPLOAD_MB = 100
+DATA_UPLOAD_MAX_MEMORY_SIZE = (
+    int(ACADEMY_MAX_UPLOAD_MB * 1024 * 1024 * 4 / 3) + 1024 * 1024
+)
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/3.2/ref/settings/#default-auto-field
 

@@ -6,11 +6,12 @@ file management operations using Django's test client.
 """
 
 import base64
+import json
 import os
 import shutil
 import tempfile
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from academy.exceptions import (
@@ -369,6 +370,34 @@ class FileManagementViewTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["success"])
+
+    def _upload_json(self, raw: bytes):
+        # The frontend (api.ts uploadFile) sends the file base64-encoded in a JSON body.
+        body = {
+            "project_id": "file_test_ex",
+            "file_name": "model.onnx",
+            "location": "",
+            "content": base64.b64encode(raw).decode("utf-8"),
+        }
+        return self.client.post(
+            "/academy/upload/", json.dumps(body), content_type="application/json"
+        )
+
+    def test_upload_model_of_several_mb(self):
+        # Issue #4220: a 4.7 MB model (squeezenet) failed with a 500 because the
+        # base64 JSON body exceeded Django's default 2.5 MB DATA_UPLOAD_MAX_MEMORY_SIZE.
+        raw = os.urandom(5 * 1024 * 1024)
+        response = self._upload_json(raw)
+        self.assertEqual(response.status_code, 200)
+        path = os.path.join(self.tmp, "filesystem", "file_test_ex", "model.onnx")
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), raw)
+
+    @override_settings(DATA_UPLOAD_MAX_MEMORY_SIZE=1024, ACADEMY_MAX_UPLOAD_MB=0.0005)
+    def test_upload_too_large_returns_413_with_message(self):
+        response = self._upload_json(os.urandom(4096))
+        self.assertEqual(response.status_code, 413)
+        self.assertIn("too large", response.json()["message"])
 
     def test_upload_invalid_base64_returns_message(self):
         response = self.client.post(
